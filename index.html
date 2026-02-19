@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multi-Image Desktop</title>
+    <style>
+        body, html {
+            margin: 0; padding: 0;
+            width: 100%; height: 100%;
+            background-color: #2c3e50;
+            overflow: hidden;
+            font-family: 'Segoe UI', sans-serif;
+        }
+
+        #controls {
+            position: absolute;
+            top: 20px; left: 20px;
+            z-index: 10000;
+            background: rgba(0,0,0,0.5);
+            padding: 15px;
+            border-radius: 8px;
+            color: white;
+        }
+
+        .upload-btn {
+            padding: 10px 15px;
+            background: #27ae60;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .upload-btn:disabled { background: #7f8c8d; cursor: not-allowed; }
+
+        .desktop-item {
+            position: absolute;
+            cursor: move;
+            max-width: 250px;
+            user-select: none;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.4);
+            border: 2px solid transparent;
+        }
+
+        .desktop-item:hover { border: 2px solid #3498db; }
+    </style>
+</head>
+<body>
+
+    <div id="controls">
+        <input type="file" id="imageInput" accept="image/*" style="display: none;">
+        <button class="upload-btn" id="upBtn" onclick="document.getElementById('imageInput').click()">Upload Image (Max 5)</button>
+        <p id="counter">Images: 0 / 5</p>
+        <button style="background: #e74c3c; color: white; border: none; padding: 5px; cursor: pointer;" onclick="clearAll()">Clear Desktop</button>
+    </div>
+
+    <div id="desktop-container"></div>
+
+    <script>
+        const container = document.getElementById('desktop-container');
+        const input = document.getElementById('imageInput');
+        const counterText = document.getElementById('counter');
+        const upBtn = document.getElementById('upBtn');
+
+        let images = []; // Array to hold { src, x, y, z }
+        let isDragging = false;
+        let currentTarget = null;
+        let offX, offY;
+        let maxZ = 1;
+
+        // Load images on start
+        window.onload = () => {
+            const saved = localStorage.getItem('multiDesktopData');
+            if (saved) {
+                images = JSON.parse(saved);
+                images.forEach((data, index) => renderImage(data, index));
+                updateUI();
+            }
+        };
+
+        function renderImage(data, index) {
+            const img = document.createElement('img');
+            img.src = data.src;
+            img.className = 'desktop-item';
+            img.style.left = data.x + 'px';
+            img.style.top = data.y + 'px';
+            img.style.zIndex = data.z || 1;
+            img.dataset.index = index;
+
+            img.onmousedown = (e) => startDrag(e, img);
+            container.appendChild(img);
+        }
+
+        input.onchange = (e) => {
+            if (images.length >= 5) return;
+            
+            const file = e.target.files[0];
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                const newData = {
+                    src: event.target.result,
+                    x: 50 + (images.length * 30), // Offset new images slightly
+                    y: 150 + (images.length * 30),
+                    z: ++maxZ
+                };
+                images.push(newData);
+                renderImage(newData, images.length - 1);
+                saveState();
+                updateUI();
+            };
+            reader.readAsDataURL(file);
+        };
+
+        function startDrag(e, el) {
+            isDragging = true;
+            currentTarget = el;
+            offX = e.clientX - el.offsetLeft;
+            offY = e.clientY - el.offsetTop;
+            
+            // Bring to front
+            maxZ++;
+            el.style.zIndex = maxZ;
+            images[el.dataset.index].z = maxZ;
+        }
+
+        document.onmousemove = (e) => {
+            if (!isDragging || !currentTarget) return;
+            const x = e.clientX - offX;
+            const y = e.clientY - offY;
+            currentTarget.style.left = x + 'px';
+            currentTarget.style.top = y + 'px';
+            
+            // Update data object
+            const idx = currentTarget.dataset.index;
+            images[idx].x = x;
+            images[idx].y = y;
+        };
+
+        document.onmouseup = () => {
+            if (isDragging) {
+                isDragging = false;
+                saveState();
+            }
+        };
+
+        function saveState() {
+            localStorage.setItem('multiDesktopData', JSON.stringify(images));
+        }
+
+        function updateUI() {
+            counterText.innerText = `Images: ${images.length} / 5`;
+            upBtn.disabled = images.length >= 5;
+        }
+
+        function clearAll() {
+            if(confirm("Clear all images?")) {
+                localStorage.removeItem('multiDesktopData');
+                location.reload();
+            }
+        }
+    </script>
+</body>
+</html>
